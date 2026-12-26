@@ -114,13 +114,13 @@ export type ExtToWebviewMessage =
     | { type: 'schemasResult'; requestId: string; patternSchema?: string; localSchemas: LocalSchema[] }
     | { type: 'canvasProblems'; problems: CanvasProblems | null }
     /** The user pressed the save key in the canvas. The canvas answers with `saveDocument`. */
-    | { type: 'saveRequested' };
+    | { type: 'saveRequested'; requestId: number };
 
 export type WebviewToExtMessage =
     | { type: 'ready' }
     | { type: 'canvasChanged'; json: string; base: string }
     | { type: 'showProblems' }
-    | { type: 'saveDocument' }
+    | { type: 'saveDocument'; requestId: number }
     /** No element removes the highlight. */
     | { type: 'revealElement'; element?: ModelElement }
     | { type: 'requestSchemas'; requestId: string; patternRef?: string }

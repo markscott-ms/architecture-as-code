@@ -195,13 +195,13 @@ describe('save request', () => {
         vi.stubGlobal('document', { activeElement: field });
 
         posted.length = 0;
-        dispatch({ type: 'saveRequested' });
+        dispatch({ type: 'saveRequested', requestId: 3 });
 
         expect(field.blur).toHaveBeenCalled();
         expect(field.focus).toHaveBeenCalled();
         vi.advanceTimersByTime(600);
         expect(posted).toEqual([]);
         vi.advanceTimersByTime(100);
-        expect(posted).toEqual([{ type: 'saveDocument' }]);
+        expect(posted).toEqual([{ type: 'saveDocument', requestId: 3 }]);
     });
 });

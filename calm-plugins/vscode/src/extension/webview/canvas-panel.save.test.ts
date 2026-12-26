@@ -2,45 +2,79 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as vscode from 'vscode';
 import { CanvasPanel } from './canvas-panel';
 
-const uri = vscode.Uri.file('/w/a.calm.json');
+const child = vscode.Uri.file('/w/child.calm.json');
+const root = vscode.Uri.file('/w/root.calm.json');
+const saved: string[] = [];
 
 function panel() {
-    return Object.assign(Object.create(CanvasPanel.prototype), {
-        currentDocument: { uri },
+    const posted: { type: string; requestId: number }[] = [];
+    const harness = Object.assign(Object.create(CanvasPanel.prototype), {
+        currentDocument: { uri: child },
         currentReadonly: false,
-        saveDocument: Reflect.get(CanvasPanel.prototype, 'saveDocument'),
+        canvasWrite: Promise.resolve(),
+        saveRequests: new Map(),
+        lastSaveRequest: 0,
+        postMessage: (m: { type: string; requestId: number }) => posted.push(m),
     });
+    const press = () => {
+        harness.requestSave();
+        return posted[posted.length - 1]?.requestId;
+    };
+    const reply = (requestId: number) =>
+        Reflect.apply(Reflect.get(CanvasPanel.prototype, 'handleMessage'), harness, [{ type: 'saveDocument', requestId }]);
+    return { harness, posted, press, reply };
 }
 
+const settle = () => new Promise((resolve) => setTimeout(resolve));
+
+beforeEach(() => {
+    saved.length = 0;
+    (vscode.workspace as any).openTextDocument = async (uri: vscode.Uri) => ({ save: async () => saved.push(uri.fsPath) });
+});
+
 describe('CanvasPanel save', () => {
-    const save = vi.fn();
-    const send = (harness: object) =>
-        Reflect.apply(Reflect.get(CanvasPanel.prototype, 'handleMessage'), harness, [{ type: 'saveDocument' }]);
-
-    beforeEach(() => {
-        save.mockReset();
-        (vscode.workspace as any).openTextDocument = async () => ({ uri, save });
-    });
-
     it('saves the shown document after the canvas edit in progress', async () => {
         let written = () => {};
-        const harness = panel();
+        const { harness, press, reply } = panel();
         harness.canvasWrite = new Promise<void>((resolve) => { written = resolve; });
 
-        send(harness);
-        await Promise.resolve();
-        expect(save).not.toHaveBeenCalled();
+        reply(press()!);
+        await settle();
+        expect(saved).toEqual([]);
 
         written();
-        await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+        await settle();
+        expect(saved).toEqual([child.fsPath]);
     });
 
-    it('does not save a read-only document', async () => {
-        const harness = Object.assign(panel(), { currentReadonly: true, canvasWrite: Promise.resolve() });
+    it('saves the document of each request, when the canvas has moved on before the reply', async () => {
+        const { harness, press, reply } = panel();
 
-        send(harness);
-        await new Promise((resolve) => setTimeout(resolve));
+        const first = press()!;
+        harness.currentDocument = { uri: root };
+        const second = press()!;
+        reply(first);
+        reply(second);
+        await settle();
 
-        expect(save).not.toHaveBeenCalled();
+        expect(saved).toEqual([child.fsPath, root.fsPath]);
+    });
+
+    it('asks for no save of a read-only document', () => {
+        const { harness, posted, press } = panel();
+        harness.currentReadonly = true;
+
+        press();
+
+        expect(posted).toEqual([]);
+    });
+
+    it('saves nothing for a request that it did not make', async () => {
+        const { reply } = panel();
+
+        reply(7);
+        await settle();
+
+        expect(saved).toEqual([]);
     });
 });

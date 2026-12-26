@@ -103,6 +103,9 @@ export class CanvasPanel {
     private pendingCanvasEdits: Array<{ document: vscode.TextDocument; base: string; json: string }> = [];
     private applyingCanvasEdits = false;
     private canvasWrite: Promise<void> = Promise.resolve();
+    /** The document of each save that the canvas has not answered, as the canvas can show another one by then. */
+    private readonly saveRequests = new Map<number, vscode.Uri>();
+    private lastSaveRequest = 0;
     private textChangeTimer: ReturnType<typeof setTimeout> | undefined;
     /** Resolves once the initial local asset scan completes. */
     private scanReadyPromise: Promise<void> = Promise.resolve();
@@ -308,12 +311,17 @@ export class CanvasPanel {
 
     /** VS Code saves the active tab, which is the canvas and not the file. */
     requestSave(): void {
-        this.postMessage({ type: 'saveRequested' });
-    }
-
-    private async saveDocument(): Promise<void> {
         const uri = this.currentDocument?.uri;
         if (!uri || this.currentReadonly) return;
+        const requestId = ++this.lastSaveRequest;
+        this.saveRequests.set(requestId, uri);
+        this.postMessage({ type: 'saveRequested', requestId });
+    }
+
+    private async saveDocument(requestId: number): Promise<void> {
+        const uri = this.saveRequests.get(requestId);
+        if (!uri) return;
+        this.saveRequests.delete(requestId);
         await this.canvasWrite;
         // The file tab can be closed and opened again, which gives a new document object
         const document = await vscode.workspace.openTextDocument(uri);
@@ -474,7 +482,7 @@ export class CanvasPanel {
                 this.selectionSync.reveal(message.element);
                 break;
             case 'saveDocument':
-                void this.saveDocument();
+                void this.saveDocument(message.requestId);
                 break;
             case 'showProblems':
                 void vscode.commands.executeCommand('workbench.action.problems.focus');

@@ -163,7 +163,7 @@ export function initBridge(): void {
                     useCanvasStore.getState().setProblems(msg.problems);
                     break;
                 case 'saveRequested':
-                    saveAfterEdits();
+                    saveAfterEdits(msg.requestId);
                     break;
                 case 'selectElement':
                     selectElementCallback?.(msg.element);
@@ -220,11 +220,11 @@ export function showProblems(): void {
 const EDIT_DELAY_MS = 700;
 
 /** Asks for a save after the edit in progress is written. A field with focus gives its edit on blur. */
-function saveAfterEdits(): void {
+function saveAfterEdits(requestId: number): void {
     const field = document.activeElement as HTMLElement | null;
     field?.blur();
     field?.focus();
-    setTimeout(() => postMessage({ type: 'saveDocument' }), EDIT_DELAY_MS);
+    setTimeout(() => postMessage({ type: 'saveDocument', requestId }), EDIT_DELAY_MS);
 }
 
 export function notifyCanvasChanged(json: string, base: string): void {
